@@ -27,6 +27,21 @@ export const sceneSchema = z.object({
   prop: z.enum(PROP_NAMES).optional(),
   /** Which side the prop slides in from. */
   propSide: z.enum(PROP_SIDES).default("right"),
+  /**
+   * Optional background colour ramp for this scene. When present, the wavy
+   * background layers tween through these hex colours over the scene instead
+   * of the default plum palette, letting the mood shift per beat
+   * (e.g. deep plum -> emerald teal -> slate blue -> crimson -> mustard).
+   * Omit to keep the original plum look. Backward-compatible.
+   */
+  bgColors: z.array(z.string()).optional(),
+  /**
+   * Optional sticker headline for this scene. When present, the top die-cut
+   * sticker shows this text during the scene instead of the episode's static
+   * `hookTitle`, so the headline can change every beat. Omit to keep the
+   * static hook. Backward-compatible.
+   */
+  stickerText: z.string().optional(),
 });
 
 export const captionBeatSchema = z.object({

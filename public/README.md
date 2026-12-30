@@ -4,13 +4,19 @@ Everything here is served by Remotion via `staticFile()`.
 
 ## Audio (`public/audio/`)
 
-- `gps-relativity-vo.mp3` — the voiceover referenced by `episodes/gps-relativity.json`.
-- `bed-music.mp3` — optional background music, played at 12% volume.
+- `<slug>-vo.mp3` — the voiceover for each episode (e.g. `gps-relativity-vo.mp3`).
+- `bed-music.mp3` — the explicit bed music referenced by the sample episodes.
+- `lofi_loop.mp3` — **optional drop-in** background loop. If present, any episode
+  without an explicit `musicPath` plays it under the voiceover at 12% volume.
+  If absent, no music is rendered for those episodes (skipped cleanly).
 
-The files shipped here are **silent placeholders** so the sample renders with
-no missing-file errors. Replace them with your real audio (keep the names, or
-point `audioPath` / `musicPath` in your episode JSON at new files). Regenerate
-the silent placeholders any time with `npm run audio:placeholder`.
+The voiceover/bed files shipped here are **silent placeholders** so the samples
+render with no missing-file errors. Replace them with real audio (keep the
+names, or point `audioPath` / `musicPath` in your episode JSON at new files).
+
+- Regenerate silent placeholders: `npm run audio:placeholder`.
+- Generate **real** voiceovers with word-synced captions (needs `edge-tts`):
+  `python3 scripts/generate_audio.py`.
 
 ## Pip cutouts (`public/pip/`) — optional
 

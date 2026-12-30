@@ -1,0 +1,122 @@
+name: Daily auto reel
+
+# Builds one brand-new reel end to end, every day:
+#   1. Gemini writes the next queued episode (or a manual --topic).
+#   2. edge-tts generates the voiceover + word-level caption timings.
+#   3. Remotion renders just that new episode.
+#   4. The MP4 + ready-to-post caption are uploaded as an artifact, and the new
+#      episode JSON + updated backlog are committed back to main.
+#
+# Requires the repository secret GEMINI_API_KEY
+# (Settings -> Secrets and variables -> Actions).
+
+on:
+  schedule:
+    # 14:00 UTC daily = 09:00 America/New_York (EST). Adjust as needed.
+    - cron: "0 14 * * *"
+  workflow_dispatch:
+    inputs:
+      topic:
+        description: "Optional topic override (otherwise next queued backlog idea)"
+        required: false
+        type: string
+
+# Allow the job to push the new episode + backlog back to the repo.
+permissions:
+  contents: write
+
+concurrency:
+  group: daily-auto-reel
+  cancel-in-progress: false
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Full history so the commit-back step can push.
+          fetch-depth: 0
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install edge-tts
+        run: pip install edge-tts
+
+      # Remotion renders through headless Chrome; these libs let it launch.
+      - name: Install Chrome dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+            libgbm1 libasound2 libpango-1.0-0 libcairo2
+
+      - name: Install dependencies
+        run: npm install
+
+      - name: Generate episode with Gemini
+        id: gen
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+        run: |
+          if [ -n "${{ github.event.inputs.topic }}" ]; then
+            node scripts/auto_episode.mjs --topic "${{ github.event.inputs.topic }}" | tee gen.log
+          else
+            node scripts/auto_episode.mjs | tee gen.log
+          fi
+          SLUG=$(grep '^SLUG=' gen.log | tail -1 | cut -d= -f2)
+          if [ -z "$SLUG" ]; then echo "No slug produced"; exit 1; fi
+          echo "slug=$SLUG" >> "$GITHUB_OUTPUT"
+          # Composition id = PascalCase of the slug.
+          CID=$(echo "$SLUG" | awk -F- '{s="";for(i=1;i<=NF;i++){s=s toupper(substr($i,1,1)) substr($i,2)}print s}')
+          echo "cid=$CID" >> "$GITHUB_OUTPUT"
+
+      - name: Generate voiceover + caption timings
+        env:
+          SLUG: ${{ steps.gen.outputs.slug }}
+        run: python3 scripts/generate_audio.py "$SLUG"
+
+      - name: Type check
+        run: npm run typecheck
+
+      - name: Render the new reel
+        env:
+          SLUG: ${{ steps.gen.outputs.slug }}
+          CID: ${{ steps.gen.outputs.cid }}
+        run: |
+          node scripts/scan-assets.mjs
+          npx remotion render "$CID" "out/$SLUG.mp4"
+
+      - name: Upload reel + caption
+        uses: actions/upload-artifact@v4
+        with:
+          name: pip-reel-${{ steps.gen.outputs.slug }}
+          path: |
+            out/${{ steps.gen.outputs.slug }}.mp4
+            out/${{ steps.gen.outputs.slug }}.post.md
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Commit new episode and backlog
+        env:
+          SLUG: ${{ steps.gen.outputs.slug }}
+        run: |
+          git config user.name "pip-auto-bot"
+          git config user.email "pip-auto-bot@users.noreply.github.com"
+          git add episodes/"$SLUG".json backlog.json src/episodes.ts public/audio/"$SLUG"-vo.mp3 || true
+          if git diff --cached --quiet; then
+            echo "Nothing to commit."
+          else
+            git commit -m "Auto reel: $SLUG [skip ci]"
+            git push origin HEAD:main
+          fi

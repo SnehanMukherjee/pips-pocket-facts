@@ -1,0 +1,11 @@
+{
+  "ideas": [
+    { "idea": "Sharks are older than trees", "category": "nature", "status": "queued" },
+    { "idea": "A fluffy cloud can weigh over a million pounds", "category": "science", "status": "queued" },
+    { "idea": "The first webcam watched a coffee pot", "category": "tech", "status": "queued" },
+    { "idea": "Your liver can regrow", "category": "body", "status": "queued" },
+    { "idea": "Octopuses have three hearts", "category": "nature", "status": "done" },
+    { "idea": "GPS only works because of Einstein's relativity", "category": "science", "status": "done" },
+    { "idea": "Honey never spoils", "category": "food", "status": "done" }
+  ]
+}

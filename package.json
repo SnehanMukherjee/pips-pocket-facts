@@ -4,11 +4,17 @@
   "description": "Reusable vertical 9:16 short-form video template for Pip's Pocket Facts fun-fact reels, built with Remotion.",
   "license": "MIT",
   "scripts": {
+    "scan-assets": "node scripts/scan-assets.mjs",
+    "prestudio": "node scripts/scan-assets.mjs",
     "studio": "remotion studio",
     "preview": "remotion studio",
+    "prerender": "node scripts/scan-assets.mjs",
     "render": "remotion render GpsRelativity out/gps-relativity.mp4",
+    "prerender:all": "node scripts/scan-assets.mjs",
     "render:all": "node scripts/render-all.mjs",
     "audio:placeholder": "node scripts/make-silent-mp3.mjs",
+    "auto:episode": "node scripts/auto_episode.mjs",
+    "pretypecheck": "node scripts/scan-assets.mjs",
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {

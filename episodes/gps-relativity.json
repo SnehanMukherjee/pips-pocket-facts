@@ -4,12 +4,12 @@
   "musicPath": "audio/bed-music.mp3",
   "durationSeconds": 30,
   "scenes": [
-    { "start": 0, "end": 5, "pose": "waving" },
-    { "start": 5, "end": 11, "pose": "pointing", "prop": "satellite", "propSide": "right" },
-    { "start": 11, "end": 17, "pose": "idle", "prop": "clock", "propSide": "left" },
-    { "start": 17, "end": 23, "pose": "surprised", "prop": "satellite", "propSide": "right" },
-    { "start": 23, "end": 27, "pose": "pointing", "prop": "phone", "propSide": "left" },
-    { "start": 27, "end": 30, "pose": "waving", "prop": "qr", "propSide": "right" }
+    { "start": 0, "end": 5, "pose": "waving", "stickerText": "Einstein Was Right", "bgColors": ["#3D214A", "#5A3568"] },
+    { "start": 5, "end": 11, "pose": "pointing", "prop": "satellite", "propSide": "right", "stickerText": "20,000 KM Up", "bgColors": ["#5A3568", "#1F6F6B"] },
+    { "start": 11, "end": 17, "pose": "idle", "prop": "clock", "propSide": "left", "stickerText": "Clocks Run Slow", "bgColors": ["#1F6F6B", "#47617E"] },
+    { "start": 17, "end": 23, "pose": "surprised", "prop": "satellite", "propSide": "right", "stickerText": "Then Run Fast", "bgColors": ["#47617E", "#8A2846"] },
+    { "start": 23, "end": 27, "pose": "pointing", "prop": "phone", "propSide": "left", "stickerText": "38 Microseconds", "bgColors": ["#8A2846", "#B23A2E"] },
+    { "start": 27, "end": 30, "pose": "waving", "prop": "qr", "propSide": "right", "stickerText": "Send To A Friend", "bgColors": ["#B23A2E", "#E8B931"] }
   ],
   "captionBeats": [
     { "start": 0.3, "end": 2.2, "text": "Here's a wild one", "highlightWord": "wild" },

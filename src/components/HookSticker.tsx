@@ -10,15 +10,23 @@ import { fontFamily } from "../fonts";
 
 /**
  * Bold rounded hook headline inside a slightly tilted thick white die-cut
- * sticker border. Springs in at the start of the episode.
+ * sticker border. Springs in with an overshoot.
+ *
+ * `popFromFrame` is the absolute frame the current text appeared (0 for the
+ * static episode hook, or the scene's start when `stickerText` changes per
+ * scene) so the sticker re-pops each time the headline swaps.
  */
-export const HookSticker: React.FC<{ title: string }> = ({ title }) => {
+export const HookSticker: React.FC<{
+  title: string;
+  popFromFrame?: number;
+}> = ({ title, popFromFrame = 0 }) => {
   const frame = useCurrentFrame();
   const { fps } = useVideoConfig();
 
-  // Spring the sticker in with a little overshoot, then hold.
+  // Spring the sticker in with a little overshoot, then hold. Measured from
+  // the frame this headline appeared so it re-triggers on text changes.
   const enter = spring({
-    frame,
+    frame: frame - popFromFrame,
     fps,
     config: { damping: 11, mass: 0.7, stiffness: 120 },
   });
@@ -27,6 +35,11 @@ export const HookSticker: React.FC<{ title: string }> = ({ title }) => {
 
   // Gentle idle breathing so it never feels static.
   const breathe = Math.sin((frame / fps) * 1.4) * 0.4;
+
+  // Scale the type to the headline length so short punchy stickers read big
+  // and longer static hooks still fit the sticker.
+  const len = title.trim().length;
+  const fontSize = len <= 14 ? 108 : len <= 28 ? 90 : len <= 46 ? 72 : 60;
 
   return (
     <div
@@ -59,7 +72,7 @@ export const HookSticker: React.FC<{ title: string }> = ({ title }) => {
             margin: 0,
             fontFamily,
             fontWeight: 800,
-            fontSize: 86,
+            fontSize,
             lineHeight: 1.02,
             textAlign: "center",
             color: COLORS.coral,
