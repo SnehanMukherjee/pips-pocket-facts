@@ -14,6 +14,7 @@ import { HookSticker } from "./components/HookSticker";
 import { Pip } from "./components/Pip";
 import { PropCard } from "./components/PropCard";
 import { Captions } from "./components/Captions";
+import { LOFI_LOOP_PATH } from "./generated/assets";
 
 /**
  * The full reel: layered papercut background, scalloped mustard band, hook
@@ -31,17 +32,39 @@ export const Episode: React.FC<EpisodeData> = ({
 }) => {
   const { fps } = useVideoConfig();
   const globalFrame = useCurrentFrame();
+  const time = globalFrame / fps;
+
+  // Which scene are we in right now? Drives the optional per-scene background
+  // colour ramp and the optional per-scene sticker headline.
+  const activeScene = scenes.find((s) => time >= s.start && time < s.end);
+
+  // Per-scene background colours (falls back to the plum default when unset).
+  const bgColors = activeScene?.bgColors;
+
+  // Per-scene sticker text (falls back to the static episode hook). Re-pop the
+  // sticker spring from the scene's start whenever the headline changes.
+  const stickerTitle = activeScene?.stickerText ?? hookTitle;
+  const stickerPopFrame = activeScene?.stickerText
+    ? Math.round(activeScene.start * fps)
+    : 0;
+
+  // Background music: explicit episode music wins; otherwise fall back to the
+  // optional drop-in lofi loop (null when the file isn't present).
+  const bedMusic = musicPath ?? LOFI_LOOP_PATH ?? undefined;
 
   return (
     <AbsoluteFill style={{ backgroundColor: "#3D214A" }}>
-      {/* Audio layers */}
+      {/* Audio layers: voiceover, then optional bed music under it at 12%.
+          Music source priority: the episode's explicit `musicPath`, else the
+          drop-in public/audio/lofi_loop.mp3 if it exists. Nothing is rendered
+          when neither is present, so a missing loop is skipped cleanly. */}
       {audioPath ? <Audio src={resolveSrc(audioPath)} /> : null}
-      {musicPath ? <Audio src={resolveSrc(musicPath)} volume={0.12} /> : null}
+      {bedMusic ? <Audio src={resolveSrc(bedMusic)} volume={0.12} /> : null}
 
       {/* Static collage layers */}
-      <Background />
+      <Background colors={bgColors} />
       <ScallopBand />
-      <HookSticker title={hookTitle} />
+      <HookSticker title={stickerTitle} popFromFrame={stickerPopFrame} />
 
       {/* Per-scene Pip pose + optional prop, each on its own timed Sequence. */}
       {scenes.map((scene, i) => {
