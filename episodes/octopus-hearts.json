@@ -1,0 +1,25 @@
+{
+  "hookTitle": "An Octopus Has Three Hearts",
+  "audioPath": "audio/octopus-hearts-vo.mp3",
+  "musicPath": "audio/bed-music.mp3",
+  "durationSeconds": 28,
+  "scenes": [
+    { "start": 0, "end": 5, "pose": "surprised" },
+    { "start": 5, "end": 11, "pose": "pointing", "prop": "clock", "propSide": "right" },
+    { "start": 11, "end": 17, "pose": "idle", "prop": "phone", "propSide": "left" },
+    { "start": 17, "end": 23, "pose": "surprised", "prop": "satellite", "propSide": "right" },
+    { "start": 23, "end": 28, "pose": "waving" }
+  ],
+  "captionBeats": [
+    { "start": 0.3, "end": 2.4, "text": "Octopuses are built weird", "highlightWord": "weird" },
+    { "start": 2.4, "end": 5.0, "text": "They have three hearts", "highlightWord": "three" },
+    { "start": 5.0, "end": 8.0, "text": "Two pump blood to the gills", "highlightWord": "gills" },
+    { "start": 8.0, "end": 11.0, "text": "One pumps to the body", "highlightWord": "body" },
+    { "start": 11.0, "end": 14.0, "text": "That main heart stops", "highlightWord": "stops" },
+    { "start": 14.0, "end": 17.0, "text": "whenever they swim", "highlightWord": "swim" },
+    { "start": 17.0, "end": 20.0, "text": "So swimming tires them out", "highlightWord": "tires" },
+    { "start": 20.0, "end": 23.0, "text": "They prefer to crawl", "highlightWord": "crawl" },
+    { "start": 23.0, "end": 25.5, "text": "And their blood is blue", "highlightWord": "blue" },
+    { "start": 25.5, "end": 28.0, "text": "Copper, not iron", "highlightWord": "Copper" }
+  ]
+}

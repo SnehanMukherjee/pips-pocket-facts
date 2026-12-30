@@ -6,7 +6,8 @@
   "scripts": {
     "studio": "remotion studio",
     "preview": "remotion studio",
-    "render": "remotion render Episode out/episode.mp4",
+    "render": "remotion render GpsRelativity out/gps-relativity.mp4",
+    "render:all": "node scripts/render-all.mjs",
     "audio:placeholder": "node scripts/make-silent-mp3.mjs",
     "typecheck": "tsc --noEmit"
   },

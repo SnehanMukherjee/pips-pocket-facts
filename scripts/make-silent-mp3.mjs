@@ -31,6 +31,23 @@ function makeSilentMp3(seconds, outPath) {
   console.log(`wrote ${outPath} (${seconds}s, ${buf.length} bytes)`);
 }
 
+// Derive the audio files to generate from every episode JSON, so adding an
+// episode automatically gets a matching silent placeholder.
+import { readFileSync, readdirSync } from "node:fs";
+
 const root = new URL("..", import.meta.url).pathname;
-makeSilentMp3(31, `${root}public/audio/gps-relativity-vo.mp3`);
-makeSilentMp3(31, `${root}public/audio/bed-music.mp3`);
+const episodesDir = `${root}episodes`;
+const publicDir = `${root}public`;
+
+const needed = new Map(); // audioPath -> seconds (longest wins)
+for (const file of readdirSync(episodesDir).filter((f) => f.endsWith(".json"))) {
+  const cfg = JSON.parse(readFileSync(`${episodesDir}/${file}`, "utf8"));
+  const pad = Math.ceil(cfg.durationSeconds) + 1;
+  for (const p of [cfg.audioPath, cfg.musicPath].filter(Boolean)) {
+    needed.set(p, Math.max(needed.get(p) ?? 0, pad));
+  }
+}
+
+for (const [relPath, seconds] of needed) {
+  makeSilentMp3(seconds, `${publicDir}/${relPath}`);
+}

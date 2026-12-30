@@ -13,10 +13,19 @@ cutaway props, and word-by-word captions synced to the voiceover.
 
 ```bash
 npm install                 # install dependencies (needs network access)
-npm run studio              # open Remotion Studio to preview/scrub
-npm run render              # render to out/episode.mp4
+npm run studio              # open Remotion Studio to preview/scrub any episode
+npm run render              # render the GPS & Relativity episode to out/
+npm run render:all          # render every episode to out/<name>.mp4
 npm run typecheck           # TypeScript check, no emit
-npm run audio:placeholder   # regenerate the silent placeholder audio
+npm run audio:placeholder   # (re)generate silent placeholder audio for all episodes
+```
+
+Render any single episode by its composition id:
+
+```bash
+npx remotion render GpsRelativity    out/gps-relativity.mp4
+npx remotion render HoneyNeverSpoils out/honey-never-spoils.mp4
+npx remotion render OctopusHearts    out/octopus-hearts.mp4
 ```
 
 > The sample ships with **silent placeholder audio** so it renders with no
@@ -26,22 +35,27 @@ npm run audio:placeholder   # regenerate the silent placeholder audio
 ## Project layout
 
 ```
-episodes/gps-relativity.json   Sample episode config ("GPS & Relativity", ~30s)
+episodes/                      One JSON config per episode:
+  gps-relativity.json            "GPS & Relativity" (~30s)
+  honey-never-spoils.json        "Honey Never Spoils" (~26s)
+  octopus-hearts.json            "An Octopus Has Three Hearts" (~28s)
 public/audio/                  Voiceover + music (silent placeholders included)
 public/pip/                    Optional Pip cutout PNGs (inline SVG used by default)
 public/props/                  Optional prop PNGs (inline SVG used by default)
 src/
   index.ts                     registerRoot entry point
-  Root.tsx                     Composition registration (schema + duration)
+  Root.tsx                     Registers one composition per episode
+  episodes.ts                  Episode registry (imports + validates all JSONs)
   Episode.tsx                  Top-level composition, stitches all layers
   schema.ts                    Zod schema + types for an episode config
-  loadEpisode.ts               Reads + validates episodes/*.json
   theme.ts                     Colour palette, dimensions, shadows
   fonts.ts                     Self-hosted Nunito via @remotion/google-fonts
   components/                  Background, ScallopBand, HookSticker, Pip,
                                PropCard, Captions, PaperGrain
   assets/                      Inline-SVG Pip poses and prop cards
-scripts/make-silent-mp3.mjs    Generates the placeholder audio
+scripts/make-silent-mp3.mjs    Generates placeholder audio for every episode
+scripts/render-all.mjs         Renders every episode to out/
+.github/workflows/render.yml   CI: type-check + render all episodes on push
 ```
 
 ## Episode config format
@@ -74,12 +88,26 @@ scripts/make-silent-mp3.mjs    Generates the placeholder audio
 
 ### Make a new episode
 
-1. Copy `episodes/gps-relativity.json` to a new file and edit the content.
-2. Point `src/loadEpisode.ts`'s import at your new JSON (or swap the file).
-3. Add your voiceover/music to `public/audio/` and update the paths.
+1. Copy an existing config, e.g. `episodes/gps-relativity.json`, to
+   `episodes/<my-episode>.json` and edit the content.
+2. Register it in `src/episodes.ts`: import the JSON and add a row with a
+   PascalCase composition `id` (e.g. file `my-episode.json` → id `MyEpisode`)
+   and an `outFile`. `render:all` derives ids from filenames, so keep them
+   consistent (kebab-case file ↔ PascalCase id).
+3. Add your voiceover/music to `public/audio/` and point `audioPath` /
+   `musicPath` at them. `npm run audio:placeholder` creates silent stand-ins
+   for every episode automatically if you don't have audio yet.
 
-The config is validated with Zod at load time, so a malformed field produces a
-clear error in Studio rather than a deep runtime crash.
+The config is validated with Zod when the registry loads, so a malformed field
+produces a clear error in Studio rather than a deep runtime crash.
+
+## Rendering in CI (GitHub Actions)
+
+`.github/workflows/render.yml` type-checks and renders **every** episode on
+each push to `main` that touches the template, and on manual dispatch from the
+**Actions** tab. The rendered MP4s are uploaded as a build artifact named
+`reels` (download them from the run's summary page). The workflow installs the
+headless-Chrome system libraries Remotion needs on the Ubuntu runner.
 
 ## Design tokens
 

@@ -1,0 +1,24 @@
+{
+  "hookTitle": "Honey Never Spoils",
+  "audioPath": "audio/honey-never-spoils-vo.mp3",
+  "musicPath": "audio/bed-music.mp3",
+  "durationSeconds": 26,
+  "scenes": [
+    { "start": 0, "end": 5, "pose": "waving" },
+    { "start": 5, "end": 10, "pose": "pointing", "prop": "clock", "propSide": "right" },
+    { "start": 10, "end": 16, "pose": "surprised", "prop": "phone", "propSide": "left" },
+    { "start": 16, "end": 22, "pose": "idle", "prop": "qr", "propSide": "right" },
+    { "start": 22, "end": 26, "pose": "waving" }
+  ],
+  "captionBeats": [
+    { "start": 0.3, "end": 2.4, "text": "Honey never goes bad", "highlightWord": "never" },
+    { "start": 2.4, "end": 5.0, "text": "Not in a thousand years", "highlightWord": "thousand" },
+    { "start": 5.0, "end": 8.0, "text": "Archaeologists found jars", "highlightWord": "jars" },
+    { "start": 8.0, "end": 10.0, "text": "in Egyptian tombs", "highlightWord": "Egyptian" },
+    { "start": 10.0, "end": 13.0, "text": "Still perfectly edible", "highlightWord": "edible" },
+    { "start": 13.0, "end": 16.0, "text": "Honey is barely watery", "highlightWord": "watery" },
+    { "start": 16.0, "end": 19.0, "text": "and quite acidic", "highlightWord": "acidic" },
+    { "start": 19.0, "end": 22.0, "text": "so bacteria can't survive", "highlightWord": "bacteria" },
+    { "start": 22.0, "end": 26.0, "text": "Nature's forever food", "highlightWord": "forever" }
+  ]
+}
