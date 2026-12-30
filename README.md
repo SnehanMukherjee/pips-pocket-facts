@@ -69,8 +69,14 @@ npx remotion render <CompositionId> out/<slug>.mp4
 
 `scripts/auto_episode.mjs` writes `episodes/<slug>.json`, `out/<slug>.post.md`,
 registers the composition in `src/episodes.ts`, and marks the backlog idea done.
-If `edge-tts` isn't installed, `generate_audio.py` keeps the silent placeholder
-audio so renders still work.
+
+`generate_audio.py` is hardened against flaky voice servers: it retries edge-tts
+up to 3 times per voice with backoff and falls back across voices
+(`en-US-AndrewNeural` → `en-US-GuyNeural` → `en-US-BrianNeural`). If edge-tts is
+unreachable from the runner, it falls back to **gTTS**, then **Gemini TTS**
+(using `GEMINI_API_KEY`), estimating word timings evenly across the narration
+(measured by `ffprobe`). If no engine is available at all, it keeps the silent
+placeholder audio so renders still work — it never crashes CI.
 
 > The sample ships with **silent placeholder audio** so it renders with no
 > missing-file errors. Replace `public/audio/*.mp3` with your real voiceover
@@ -101,7 +107,8 @@ src/
                                PropCard, Captions, PaperGrain
   assets/                      Inline-SVG Pip poses and prop cards
 scripts/make-silent-mp3.mjs    Generates placeholder audio for every episode
-scripts/generate_audio.py      edge-tts voiceover + word-level caption timings
+scripts/generate_audio.py      Voiceover + word-level captions (edge-tts, with
+                               gTTS / Gemini TTS fallbacks + retries)
 scripts/auto_episode.mjs       Gemini: next idea -> episode JSON + post.md
 scripts/scan-assets.mjs        Records optional drop-in assets (prebuild hook)
 scripts/render-all.mjs         Renders every episode to out/

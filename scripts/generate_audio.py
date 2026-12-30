@@ -13,10 +13,20 @@ For each episode JSON it:
      and updates durationSeconds to the real audio length.
   5. Re-times scenes[] proportionally so poses/props still span the clip.
 
-Graceful degradation: if edge-tts is not installed (e.g. offline), the script
-prints a notice, (re)creates silent placeholder MP3s via make-silent-mp3.mjs so
-renders still work, and leaves the JSON untouched. This means CI with edge-tts
-produces synced speech, while a plain checkout still renders.
+Resilience (so flaky voice servers never break CI):
+  - edge-tts is retried up to 3 times per voice with a short backoff, and falls
+    back across voices: en-US-AndrewNeural -> en-US-GuyNeural -> en-US-BrianNeural.
+    ConnectionClosedBeforeAudio and similar transient network errors are caught.
+  - If every edge-tts voice still fails (e.g. the GitHub Actions IP is blocked),
+    it falls back to gTTS, then to Gemini TTS (GEMINI_API_KEY). These engines
+    don't emit word boundaries, so word timings are estimated evenly across the
+    narration using the real audio duration measured by ffprobe. A clear warning
+    is logged; the run does not crash.
+
+Graceful degradation: if no TTS engine is available at all (e.g. fully offline
+with nothing installed), the script prints a notice, (re)creates silent
+placeholder MP3s via make-silent-mp3.mjs so renders still work, and leaves the
+JSON untouched.
 
 Usage:
   python3 scripts/generate_audio.py                 # all episodes
@@ -26,20 +36,33 @@ Usage:
 from __future__ import annotations
 
 import asyncio
+import base64
 import json
 import math
+import os
 import re
+import shutil
 import subprocess
 import sys
+import time
+import urllib.error
+import urllib.request
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
 EPISODES_DIR = ROOT / "episodes"
 AUDIO_DIR = ROOT / "public" / "audio"
-VOICE = "en-US-AndrewNeural"
+
+# Calm, warm male voices, tried in order. If one voice's server is flaky we
+# fall through to the next before giving up on edge-tts entirely.
+VOICES = ["en-US-AndrewNeural", "en-US-GuyNeural", "en-US-BrianNeural"]
 # A touch slower + warmer reads better for short explainer facts.
 RATE = "-4%"
 PITCH = "-2Hz"
+
+# Retry policy for a single edge-tts voice.
+MAX_RETRIES = 3
+BACKOFF_SECONDS = 1.5  # grows per attempt: 1.5s, 3s, 4.5s
 
 
 def slug_from_path(p: Path) -> str:
@@ -70,17 +93,24 @@ def pick_highlight(text: str) -> str | None:
     return candidate.strip(".,")
 
 
-async def synth(text: str, out_mp3: Path):
-    """Run edge-tts, returning (duration_seconds, word_events)."""
-    import edge_tts  # imported lazily so missing lib is handled by caller
+async def synth_edge_once(text: str, voice: str, out_mp3: Path):
+    """One edge-tts attempt for a single voice. Returns (duration, word_events).
 
-    communicate = edge_tts.Communicate(text, VOICE, rate=RATE, pitch=PITCH)
+    Raises on any streaming error (caller handles retries/fallback). Writes to a
+    temp file first so a half-written stream never leaves a corrupt MP3 behind.
+    """
+    import edge_tts
+
+    communicate = edge_tts.Communicate(text, voice, rate=RATE, pitch=PITCH)
     word_events: list[dict] = []
     out_mp3.parent.mkdir(parents=True, exist_ok=True)
-    with open(out_mp3, "wb") as f:
+    tmp = out_mp3.with_suffix(out_mp3.suffix + ".part")
+    got_audio = False
+    with open(tmp, "wb") as f:
         async for chunk in communicate.stream():
             if chunk["type"] == "audio":
                 f.write(chunk["data"])
+                got_audio = True
             elif chunk["type"] == "WordBoundary":
                 # edge-tts times are in 100ns units.
                 word_events.append(
@@ -90,11 +120,222 @@ async def synth(text: str, out_mp3: Path):
                         "duration": chunk["duration"] / 1e7,
                     }
                 )
+    if not got_audio:
+        tmp.unlink(missing_ok=True)
+        raise RuntimeError("edge-tts produced no audio")
+    tmp.replace(out_mp3)
+
     duration = 0.0
     if word_events:
         last = word_events[-1]
         duration = last["start"] + last["duration"]
     return duration, word_events
+
+
+def _is_transient_tts_error(exc: Exception) -> bool:
+    """Treat edge-tts connection drops / network blips as retryable."""
+    name = type(exc).__name__
+    transient_names = {
+        "ConnectionClosedBeforeAudio",
+        "ConnectionClosed",
+        "ConnectionClosedError",
+        "ConnectionClosedOK",
+        "WebSocketException",
+        "InvalidHandshake",
+        "TimeoutError",
+        "ClientConnectorError",
+        "NoAudioReceived",
+    }
+    if name in transient_names:
+        return True
+    return isinstance(exc, (ConnectionError, asyncio.TimeoutError, OSError, RuntimeError))
+
+
+async def synth_edge(text: str, out_mp3: Path):
+    """Try each voice with retries + backoff. Returns (duration, words) or None."""
+    for voice in VOICES:
+        for attempt in range(1, MAX_RETRIES + 1):
+            try:
+                duration, words = await synth_edge_once(text, voice, out_mp3)
+                if words and duration > 0:
+                    if voice != VOICES[0] or attempt > 1:
+                        print(f"    edge-tts ok via {voice} (attempt {attempt})")
+                    return duration, words, voice
+                raise RuntimeError("no word timings returned")
+            except Exception as exc:  # noqa: BLE001 - we classify below
+                transient = _is_transient_tts_error(exc)
+                print(
+                    f"    edge-tts {voice} attempt {attempt}/{MAX_RETRIES} "
+                    f"failed: {type(exc).__name__}: {exc}"
+                )
+                if attempt < MAX_RETRIES and transient:
+                    time.sleep(BACKOFF_SECONDS * attempt)
+                    continue
+                break  # move to the next voice
+        print(f"    giving up on voice {voice}")
+    return None
+
+
+def ffprobe_duration(mp3: Path) -> float:
+    """Measure an MP3's duration in seconds via ffprobe; 0.0 if unavailable."""
+    if not shutil.which("ffprobe"):
+        return 0.0
+    try:
+        out = subprocess.run(
+            [
+                "ffprobe", "-v", "error", "-show_entries", "format=duration",
+                "-of", "default=noprint_wrappers=1:nokey=1", str(mp3),
+            ],
+            capture_output=True, text=True, check=True,
+        )
+        return float(out.stdout.strip() or 0.0)
+    except Exception:
+        return 0.0
+
+
+def estimate_word_events(text: str, duration: float) -> list[dict]:
+    """
+    Spread word timings evenly across `duration` for engines that don't emit
+    word boundaries (gTTS, Gemini TTS). Keeps captions roughly in sync.
+    """
+    words = [w for w in re.split(r"\s+", text.strip()) if w]
+    if not words:
+        return []
+    if duration <= 0:
+        # ~2.6 words/sec is a calm narration pace.
+        duration = max(1.0, len(words) / 2.6)
+    per = duration / len(words)
+    events = []
+    for i, w in enumerate(words):
+        start = round(i * per, 3)
+        events.append({"text": w, "start": start, "duration": round(per, 3)})
+    return events
+
+
+def synth_gtts(text: str, out_mp3: Path):
+    """Fallback 1: gTTS. Returns (duration, words, 'gTTS') or None."""
+    try:
+        from gtts import gTTS
+    except ImportError:
+        return None
+    try:
+        out_mp3.parent.mkdir(parents=True, exist_ok=True)
+        gTTS(text=text, lang="en", tld="com").save(str(out_mp3))
+    except Exception as exc:  # noqa: BLE001
+        print(f"    gTTS failed: {type(exc).__name__}: {exc}")
+        return None
+    duration = ffprobe_duration(out_mp3)
+    return duration, estimate_word_events(text, duration), "gTTS"
+
+
+def synth_gemini(text: str, out_mp3: Path):
+    """Fallback 2: Gemini TTS via GEMINI_API_KEY. Returns tuple or None."""
+    api_key = os.environ.get("GEMINI_API_KEY")
+    if not api_key:
+        return None
+    model = os.environ.get("GEMINI_TTS_MODEL", "gemini-2.5-flash-preview-tts")
+    url = (
+        "https://generativelanguage.googleapis.com/v1beta/models/"
+        f"{model}:generateContent?key={api_key}"
+    )
+    body = {
+        "contents": [{"parts": [{"text": text}]}],
+        "generationConfig": {
+            "responseModalities": ["AUDIO"],
+            "speechConfig": {
+                "voiceConfig": {
+                    "prebuiltVoiceConfig": {"voiceName": "Charon"}
+                }
+            },
+        },
+    }
+    req = urllib.request.Request(
+        url,
+        data=json.dumps(body).encode("utf-8"),
+        headers={"content-type": "application/json"},
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=60) as resp:
+            data = json.loads(resp.read().decode("utf-8"))
+    except (urllib.error.URLError, TimeoutError, ValueError) as exc:
+        print(f"    Gemini TTS failed: {type(exc).__name__}: {exc}")
+        return None
+
+    try:
+        part = data["candidates"][0]["content"]["parts"][0]
+        b64 = part["inlineData"]["data"]
+        mime = part["inlineData"].get("mimeType", "")
+    except (KeyError, IndexError):
+        print("    Gemini TTS returned no audio payload")
+        return None
+
+    raw = base64.b64decode(b64)
+    # Gemini returns raw PCM (L16, usually 24kHz). Wrap as WAV, then let the
+    # renderer read it directly. If it's already a container, write as-is.
+    out_mp3.parent.mkdir(parents=True, exist_ok=True)
+    if "pcm" in mime or "l16" in mime.lower() or mime.startswith("audio/L"):
+        rate = 24000
+        m = re.search(r"rate=(\d+)", mime)
+        if m:
+            rate = int(m.group(1))
+        wav_path = out_mp3.with_suffix(".wav")
+        _write_wav(wav_path, raw, rate)
+        # Prefer an MP3 if ffmpeg is present; otherwise point audioPath at WAV.
+        if shutil.which("ffmpeg"):
+            try:
+                subprocess.run(
+                    ["ffmpeg", "-y", "-i", str(wav_path), str(out_mp3)],
+                    capture_output=True, check=True,
+                )
+                wav_path.unlink(missing_ok=True)
+                final = out_mp3
+            except Exception:
+                final = wav_path
+        else:
+            final = wav_path
+    else:
+        out_mp3.write_bytes(raw)
+        final = out_mp3
+
+    duration = ffprobe_duration(final)
+    return duration, estimate_word_events(text, duration), f"Gemini TTS ({final.suffix[1:]})"
+
+
+def _write_wav(path: Path, pcm: bytes, rate: int, channels: int = 1, bits: int = 16):
+    """Write 16-bit PCM bytes into a minimal WAV container."""
+    import struct
+
+    byte_rate = rate * channels * bits // 8
+    block_align = channels * bits // 8
+    header = b"RIFF" + struct.pack("<I", 36 + len(pcm)) + b"WAVE"
+    header += b"fmt " + struct.pack("<IHHIIHH", 16, 1, channels, rate, byte_rate, block_align, bits)
+    header += b"data" + struct.pack("<I", len(pcm))
+    path.write_bytes(header + pcm)
+
+
+async def synthesize(text: str, out_mp3: Path):
+    """
+    Full resilient chain. Returns (duration, word_events, engine_label) or None.
+    edge-tts (retry + voice fallback) -> gTTS -> Gemini TTS.
+    """
+    result = await synth_edge(text, out_mp3)
+    if result:
+        return result
+
+    print("  edge-tts exhausted all voices; trying gTTS fallback.")
+    result = synth_gtts(text, out_mp3)
+    if result:
+        print("  WARNING: used gTTS fallback; word timings are estimated, not exact.")
+        return result
+
+    print("  gTTS unavailable/failed; trying Gemini TTS fallback.")
+    result = synth_gemini(text, out_mp3)
+    if result:
+        print("  WARNING: used Gemini TTS fallback; word timings are estimated, not exact.")
+        return result
+
+    return None
 
 
 def group_into_beats(word_events: list[dict], max_words: int = 3) -> list[dict]:
@@ -156,12 +397,27 @@ async def process_episode(path: Path) -> bool:
         return False
 
     out_mp3 = AUDIO_DIR / f"{slug}-vo.mp3"
-    duration, words = await synth(narration, out_mp3)
-    if not words or duration <= 0:
-        print(f"  warn {slug}: no word timings returned; left JSON unchanged")
+    result = await synthesize(narration, out_mp3)
+    if not result:
+        print(
+            f"  WARNING {slug}: every TTS engine failed; keeping existing audio "
+            f"and leaving JSON unchanged (render still works)."
+        )
         return False
 
-    cfg["audioPath"] = f"audio/{slug}-vo.mp3"
+    duration, words, engine = result
+    if not words:
+        print(f"  WARNING {slug}: no word timings from {engine}; left JSON unchanged")
+        return False
+    if duration <= 0:
+        # Estimation fallbacks may lack a measured duration (no ffprobe); derive
+        # one from the word events so captions/duration stay consistent.
+        duration = words[-1]["start"] + words[-1]["duration"]
+
+    # If a fallback wrote a .wav instead of .mp3, point audioPath at the real
+    # file that exists on disk.
+    audio_file = out_mp3 if out_mp3.exists() else out_mp3.with_suffix(".wav")
+    cfg["audioPath"] = f"audio/{audio_file.name}"
     cfg["durationSeconds"] = round(math.ceil(duration * 10) / 10 + 0.3, 2)
     cfg["captionBeats"] = group_into_beats(words)
     if cfg.get("scenes"):
@@ -170,7 +426,7 @@ async def process_episode(path: Path) -> bool:
     path.write_text(json.dumps(cfg, indent=2) + "\n")
     print(
         f"  ok   {slug}: {cfg['durationSeconds']}s, "
-        f"{len(cfg['captionBeats'])} beats -> {out_mp3.name}"
+        f"{len(cfg['captionBeats'])} beats via {engine} -> {audio_file.name}"
     )
     return True
 
@@ -198,17 +454,36 @@ def main():
     else:
         targets = sorted(EPISODES_DIR.glob("*.json"))
 
-    try:
-        import edge_tts  # noqa: F401
-    except ImportError:
+    # Figure out which engines are even available before doing work.
+    have_edge = _module_available("edge_tts")
+    have_gtts = _module_available("gtts")
+    have_gemini = bool(os.environ.get("GEMINI_API_KEY"))
+
+    if not (have_edge or have_gtts or have_gemini):
         print(
-            "edge-tts is not installed; keeping silent placeholder audio.\n"
-            "  Install it for real voiceovers:  pip install edge-tts\n"
+            "No TTS engine available (edge-tts/gTTS not installed, no "
+            "GEMINI_API_KEY); keeping silent placeholder audio.\n"
+            "  Install a voice engine for real audio:  pip install edge-tts\n"
         )
         fallback_placeholders()
         return
 
+    engines = []
+    if have_edge:
+        engines.append("edge-tts")
+    if have_gtts:
+        engines.append("gTTS")
+    if have_gemini:
+        engines.append("Gemini TTS")
+    print(f"TTS engines available: {', '.join(engines)}")
+
     asyncio.run(main_async(targets))
+
+
+def _module_available(name: str) -> bool:
+    import importlib.util
+
+    return importlib.util.find_spec(name) is not None
 
 
 if __name__ == "__main__":

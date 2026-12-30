@@ -49,8 +49,11 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Install edge-tts
-        run: pip install edge-tts
+      # edge-tts is the primary voice; gTTS is the fallback used when the
+      # Actions runner IP can't reach the edge-tts servers. Gemini TTS (the
+      # last-resort fallback) needs no package, just GEMINI_API_KEY.
+      - name: Install TTS engines
+        run: pip install edge-tts gTTS
 
       # Remotion renders through headless Chrome; these libs let it launch.
       - name: Install Chrome dependencies
@@ -84,6 +87,9 @@ jobs:
       - name: Generate voiceover + caption timings
         env:
           SLUG: ${{ steps.gen.outputs.slug }}
+          # Needed only if edge-tts and gTTS both fail and we fall back to
+          # Gemini TTS.
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
         run: python3 scripts/generate_audio.py "$SLUG"
 
       - name: Type check
@@ -113,7 +119,10 @@ jobs:
         run: |
           git config user.name "pip-auto-bot"
           git config user.email "pip-auto-bot@users.noreply.github.com"
-          git add episodes/"$SLUG".json backlog.json src/episodes.ts public/audio/"$SLUG"-vo.mp3 || true
+          # Stage the voiceover whether it's an .mp3 (edge-tts/gTTS) or a .wav
+          # (Gemini TTS without ffmpeg).
+          git add episodes/"$SLUG".json backlog.json src/episodes.ts \
+            public/audio/"$SLUG"-vo.mp3 public/audio/"$SLUG"-vo.wav || true
           if git diff --cached --quiet; then
             echo "Nothing to commit."
           else
