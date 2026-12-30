@@ -1,0 +1,27 @@
+{
+  "hookTitle": "Your GPS Only Works Because of Einstein",
+  "audioPath": "audio/gps-relativity-vo.mp3",
+  "musicPath": "audio/bed-music.mp3",
+  "durationSeconds": 30,
+  "scenes": [
+    { "start": 0, "end": 5, "pose": "waving" },
+    { "start": 5, "end": 11, "pose": "pointing", "prop": "satellite", "propSide": "right" },
+    { "start": 11, "end": 17, "pose": "idle", "prop": "clock", "propSide": "left" },
+    { "start": 17, "end": 23, "pose": "surprised", "prop": "satellite", "propSide": "right" },
+    { "start": 23, "end": 27, "pose": "pointing", "prop": "phone", "propSide": "left" },
+    { "start": 27, "end": 30, "pose": "waving", "prop": "qr", "propSide": "right" }
+  ],
+  "captionBeats": [
+    { "start": 0.3, "end": 2.2, "text": "Here's a wild one", "highlightWord": "wild" },
+    { "start": 2.2, "end": 5.0, "text": "GPS runs on relativity", "highlightWord": "relativity" },
+    { "start": 5.0, "end": 8.0, "text": "Satellites orbit 20,000 km up", "highlightWord": "20,000" },
+    { "start": 8.0, "end": 11.0, "text": "moving incredibly fast", "highlightWord": "fast" },
+    { "start": 11.0, "end": 14.0, "text": "Their clocks tick slower", "highlightWord": "slower" },
+    { "start": 14.0, "end": 17.0, "text": "that's special relativity", "highlightWord": "special" },
+    { "start": 17.0, "end": 20.0, "text": "But weaker gravity up there", "highlightWord": "gravity" },
+    { "start": 20.0, "end": 23.0, "text": "makes clocks tick faster", "highlightWord": "faster" },
+    { "start": 23.0, "end": 25.5, "text": "Net gain: 38 microseconds a day", "highlightWord": "38" },
+    { "start": 25.5, "end": 27.5, "text": "Untouched, maps drift 10 km", "highlightWord": "10" },
+    { "start": 27.5, "end": 30.0, "text": "Einstein keeps you on track", "highlightWord": "Einstein" }
+  ]
+}

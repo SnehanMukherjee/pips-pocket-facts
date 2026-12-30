@@ -1,0 +1,26 @@
+{
+  "name": "pips-pocket-facts",
+  "version": "1.0.0",
+  "description": "Reusable vertical 9:16 short-form video template for Pip's Pocket Facts fun-fact reels, built with Remotion.",
+  "license": "MIT",
+  "scripts": {
+    "studio": "remotion studio",
+    "preview": "remotion studio",
+    "render": "remotion render Episode out/episode.mp4",
+    "audio:placeholder": "node scripts/make-silent-mp3.mjs",
+    "typecheck": "tsc --noEmit"
+  },
+  "dependencies": {
+    "@remotion/google-fonts": "4.0.360",
+    "react": "19.1.0",
+    "react-dom": "19.1.0",
+    "remotion": "4.0.360",
+    "zod": "3.23.8"
+  },
+  "devDependencies": {
+    "@remotion/cli": "4.0.360",
+    "@types/react": "19.1.0",
+    "@types/react-dom": "19.1.0",
+    "typescript": "5.5.4"
+  }
+}

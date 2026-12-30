@@ -1,0 +1,11 @@
+{
+  "extends": "./tsconfig.json",
+  "compilerOptions": {
+    "types": [],
+    "typeRoots": ["./typecheck"],
+    "skipLibCheck": true,
+    "noUnusedLocals": false,
+    "noImplicitAny": false
+  },
+  "include": ["src", "remotion.config.ts", "typecheck/stubs.d.ts"]
+}
