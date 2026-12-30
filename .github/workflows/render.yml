@@ -1,0 +1,60 @@
+name: Render reels
+
+# Renders every episode to an MP4 and uploads them as build artifacts.
+# Runs on pushes to main that touch the template or episode configs, and can
+# be triggered manually from the Actions tab.
+on:
+  push:
+    branches: [main]
+    paths:
+      - "src/**"
+      - "episodes/**"
+      - "public/**"
+      - "package.json"
+      - "remotion.config.ts"
+      - ".github/workflows/render.yml"
+  workflow_dispatch:
+
+jobs:
+  render:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 20
+
+      # Remotion renders through headless Chrome; these libs are required on
+      # the ubuntu runner for it to launch.
+      - name: Install Chrome dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y \
+            libnss3 libatk1.0-0 libatk-bridge2.0-0 libcups2 libdrm2 \
+            libxkbcommon0 libxcomposite1 libxdamage1 libxfixes3 libxrandr2 \
+            libgbm1 libasound2 libpango-1.0-0 libcairo2
+
+      # No lockfile is committed, so use `npm install` rather than `npm ci`.
+      - name: Install dependencies
+        run: npm install
+
+      - name: Type check
+        run: npm run typecheck
+
+      # Ensure placeholder audio exists in case real audio was not committed.
+      - name: Generate placeholder audio if missing
+        run: npm run audio:placeholder
+
+      - name: Render all episodes
+        run: npm run render:all
+
+      - name: Upload rendered reels
+        uses: actions/upload-artifact@v4
+        with:
+          name: reels
+          path: out/*.mp4
+          if-no-files-found: error
+          retention-days: 14
