@@ -29,7 +29,7 @@ const EPISODES_DIR = join(ROOT, "episodes");
 const OUT_DIR = join(ROOT, "out");
 const BACKLOG = join(ROOT, "backlog.json");
 
-const MODEL = process.env.GEMINI_MODEL || "gemini-2.0-flash";
+const MODEL = process.env.GEMINI_MODEL || "gemini-3.8-flash";
 const POSES = ["idle", "pointing", "surprised", "waving"];
 const PROPS = ["phone", "satellite", "clock", "qr"];
 const SIDES = ["left", "right"];
