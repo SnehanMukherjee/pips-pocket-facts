@@ -18,14 +18,14 @@
     "typecheck": "tsc --noEmit"
   },
   "dependencies": {
-    "@remotion/google-fonts": "4.0.360",
+    "@remotion/google-fonts": "^4.0.0",
     "react": "19.1.0",
     "react-dom": "19.1.0",
-    "remotion": "4.0.360",
+    "remotion": "^4.0.0",
     "zod": "3.23.8"
   },
   "devDependencies": {
-    "@remotion/cli": "4.0.360",
+    "@remotion/cli": "^4.0.0",
     "@types/react": "19.1.0",
     "@types/react-dom": "19.1.0",
     "typescript": "5.5.4"
